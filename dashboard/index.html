@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAQ hidropónico</title>
+<link rel="icon" href="escudo_unal.png">
+<style>
+  :root {
+    color-scheme: light;
+    --fondo: #f9f9f9;
+    --superficie: #ffffff;
+    --texto: #191919;
+    --texto-2: #666666;
+    --rejilla: #e7e7e7;
+    --eje: #c2c2c2;
+    --borde: rgba(11, 11, 11, .10);
+    --serie: #257de0;
+    --bien: #0aac23;
+    --aviso: #fbb315;
+    --falla: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 20px 28px 16px;
+    display: flex; flex-direction: column; gap: 16px;
+    background: var(--fondo); color: var(--texto);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--eje); }
+  header img { height: 60px; }
+  h1 { margin: 0; font-size: 21px; font-weight: 600; }
+  header p { margin: 2px 0 0; color: var(--texto-2); }
+  .estado { margin-left: auto; text-align: right; }
+  .estado strong { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .estado svg { width: 14px; height: 14px; }
+  .estado p { font-size: 13px; }
+
+  .franja { padding: 8px 14px; border: 1px solid var(--aviso); border-radius: 6px; background: #fff8e6; font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  .barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .barra > span { color: var(--texto-2); }
+  .grupo { display: inline-flex; border: 1px solid var(--eje); border-radius: 6px; overflow: hidden; background: var(--superficie); }
+  button { font: inherit; color: var(--texto); background: var(--superficie); border: 0; padding: 6px 14px; cursor: pointer; }
+  .grupo button + button { border-left: 1px solid var(--rejilla); }
+  button:hover { background: #f1f1f1; }
+  button[aria-pressed="true"] { background: #e8f1fc; font-weight: 600; }
+  button:focus-visible, .grafica:focus-visible { outline: 2px solid var(--serie); outline-offset: -2px; }
+  #ver-tabla { margin-left: auto; border: 1px solid var(--eje); border-radius: 6px; }
+
+  main { flex: 1; display: grid; gap: 14px; grid-template-columns: repeat(6, 1fr); align-content: start; transition: opacity .2s; }
+  h2 { grid-column: 1 / -1; margin: 4px 0 -4px; font-size: 14px; font-weight: 600; color: var(--texto-2); }
+  .tarjeta { grid-column: span 2; min-width: 0; background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; padding: 14px 16px 10px; }
+  .tarjeta.ancha { grid-column: span 3; }
+  @media (max-width: 1000px) { .tarjeta, .tarjeta.ancha { grid-column: span 3; } }
+  @media (max-width: 700px) { .tarjeta, .tarjeta.ancha { grid-column: 1 / -1; } header { flex-wrap: wrap; } .estado { margin-left: 0; text-align: left; } }
+  .tarjeta h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .detalle { margin: 1px 0 0; font-size: 12.5px; color: var(--texto-2); }
+  .valor { margin: 6px 0 2px; font-size: 42px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+  .valor small { margin-left: 6px; font-size: 18px; font-weight: 400; color: var(--texto-2); }
+  .resumen { display: flex; gap: 18px; margin: 4px 0 0; font-size: 12.5px; color: var(--texto-2); }
+  .resumen b { font-weight: 600; color: var(--texto); }
+
+  .grafica { position: relative; height: clamp(120px, 17vh, 240px); margin-top: 6px; border-radius: 4px; }
+  .grafica svg { display: block; width: 100%; height: 100%; }
+  .grafica text { font-size: 11px; fill: var(--texto-2); font-variant-numeric: tabular-nums; }
+  .globo {
+    position: absolute; top: 0; pointer-events: none; white-space: nowrap; padding: 4px 9px;
+    background: var(--superficie); border: 1px solid var(--eje); border-radius: 5px; box-shadow: 0 2px 6px rgba(0,0,0,.10); font-size: 12.5px;
+  }
+  .globo span { display: block; color: var(--texto-2); }
+
+  .tabla { grid-column: 1 / -1; max-height: 70vh; overflow: auto; background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 14px; text-align: right; border-bottom: 1px solid var(--rejilla); }
+  th:first-child, td:first-child { text-align: left; }
+  th { position: sticky; top: 0; background: var(--superficie); font-weight: 600; }
+  .viejo main .valor, .viejo main .grafica svg { opacity: .35; }
+  /* Pantallas bajas (portátiles): el valor va junto al título para que todo quepa sin desplazarse. */
+  @media (max-height: 860px) and (min-width: 1001px) {
+    body { padding: 10px 24px 8px; gap: 10px; }
+    header { padding-bottom: 8px; }
+    header img { height: 46px; }
+    main { gap: 10px; }
+    h2 { margin: 0 0 -4px; }
+    .tarjeta { position: relative; padding: 10px 14px 8px; }
+    .tarjeta h3, .detalle { margin-right: 165px; }
+    .detalle { min-height: 2.8em; }
+    .tarjeta.ancha .detalle { min-height: 0; }
+    .valor { position: absolute; top: 8px; right: 16px; margin: 0; font-size: 32px; }
+    .valor small { font-size: 15px; }
+    .grafica { height: max(100px, calc((100vh - 424px) / 2)); }
+  }
+  footer { font-size: 12.5px; color: var(--texto-2); }
+</style>
+</head>
+<body>
+<header>
+  <img src="escudo_unal.png" alt="Escudo de la Universidad Nacional de Colombia">
+  <div>
+    <h1>Sistema de adquisición de datos para cultivo hidropónico</h1>
+    <p>Autor: Cristian Castaño Saldarriaga &nbsp;·&nbsp; Programa: Ingeniería Electrónica</p>
+  </div>
+  <div class="estado" role="status">
+    <strong><svg viewBox="0 0 14 14" aria-hidden="true" id="icono"></svg><span id="estado">Conectando…</span></strong>
+    <p id="estado-detalle"></p>
+  </div>
+</header>
+
+<div class="franja" id="simulado" hidden>DATOS SIMULADOS: estos valores no provienen de los sensores.</div>
+<div class="franja" id="aviso" hidden></div>
+
+<div class="barra">
+  <span id="rotulo-rango">Intervalo mostrado</span>
+  <div class="grupo" id="rangos" role="group" aria-labelledby="rotulo-rango"></div>
+  <button id="ver-tabla" aria-pressed="false">Ver tabla</button>
+</div>
+
+<main id="graficas"></main>
+<main id="tabla" hidden>
+  <div class="tabla" tabindex="0"><table><thead></thead><tbody></tbody></table></div>
+</main>
+<footer id="pie"></footer>
+
+<script>
+"use strict";
+
+/* ===================== Variables mostradas =====================
+ * dec: decimales; tramo: amplitud mínima del eje Y, para no exagerar el ruido;
+ * piso: el eje no baja de ese valor. */
+const VARIABLES = [
+  { id: "ph",     grupo: "Solución nutritiva", nombre: "pH", unidad: "", dec: 2, tramo: 1, piso: 0 },
+  { id: "ec",     grupo: "Solución nutritiva", nombre: "Conductividad eléctrica", unidad: "µS/cm", dec: 0, tramo: 200, piso: 0 },
+  { id: "t_aire", grupo: "Ambiente", nombre: "Temperatura ambiente", unidad: "°C", dec: 2, decEje: 1, tramo: 4, piso: -Infinity },
+  { id: "hr",     grupo: "Ambiente", nombre: "Humedad relativa", unidad: "%", dec: 1, tramo: 10, piso: 0 },
+  { id: "irr",    grupo: "Ambiente", nombre: "Irradiancia solar", unidad: "W/m²", dec: 1, decEje: 0, tramo: 200, piso: 0 },
+];
+const RANGOS = [["15 min", 900], ["1 h", 3600], ["6 h", 21600], ["24 h", 86400]];
+const FILAS_TABLA = 500;
+
+/* Banderas del registro (TELEMETRY_FLAG_* en lib/telemetry/telemetry.h) */
+const FL_ADC_FALLA = 1 << 12;
+const origenTemp = fl => (fl >> 8) & 3;
+const estadoLazo = fl => (fl >> 10) & 3;
+
+const $ = id => document.getElementById(id);
+const num = (v, dec) => v == null ? "—"
+  : v.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: false });
+const hora = (t, seg) => new Date(t * 1000).toLocaleTimeString("es-CO",
+  { hour: "2-digit", minute: "2-digit", second: seg ? "2-digit" : undefined, hourCycle: "h23" });
+
+let mediciones = [];     // objetos { seq, t, ph, ec, ..., fl }
+let sesion = null, seq = 0, ahora = Date.now() / 1000, periodo = 5;
+let rango = 3600, verTabla = false;
+let cursor = null;       // índice, dentro de visibles(), de la medición señalada
+
+/* ===================== Textos de cada tarjeta ===================== */
+function detalle(id, m) {
+  const fl = m ? m.fl : 0, sinDato = m && m[id] == null;
+  if (id === "t_aire" || id === "hr") return sinDato ? "Sin respuesta del sensor SHT21" : "Sensor SHT21";
+  if (sinDato && (fl & FL_ADC_FALLA)) return "Sin lectura del convertidor ADS1115";
+  if (id === "irr") {
+    if (!sinDato) return "Piranómetro RK200-04";
+    return ["Señal fuera de rango", "Lazo de 4-20 mA abierto: revise la conexión del piranómetro",
+            "Lazo de 4-20 mA por encima de su rango"][estadoLazo(fl)] || "Sin lectura del piranómetro";
+  }
+  if (sinDato) return "Señal fuera del rango del sensor";
+  const base = id === "ph" ? "Electrodo SEN0161-V2" : "Sonda SEN0244, referida a 25 °C";
+  if (!m) return base;
+  const comp = origenTemp(fl) === 0 && m.t_sol != null ? `solución a ${num(m.t_sol, 1)} °C`
+    : origenTemp(fl) === 1 ? "compensado con la última temperatura conocida"
+    : "sin compensar: no hay temperatura de la solución";
+  return `${base} · ${comp}`;
+}
+
+/* ===================== Construcción de la página ===================== */
+const tarjetas = VARIABLES.map((v, i) => {
+  if (i === 0 || VARIABLES[i - 1].grupo !== v.grupo) {
+    const h2 = document.createElement("h2");
+    h2.textContent = v.grupo;
+    $("graficas").append(h2);
+  }
+  const s = document.createElement("section");
+  s.className = "tarjeta" + (i < 2 ? " ancha" : "");
+  s.innerHTML = `<h3></h3><p class="detalle"></p><p class="valor"><span></span><small></small></p>
+    <div class="grafica" tabindex="0" role="img"><svg></svg><div class="globo" hidden><b></b><span></span></div></div>
+    <p class="resumen"><span>Mín. <b></b></span><span>Prom. <b></b></span><span>Máx. <b></b></span></p>`;
+  s.querySelector("h3").textContent = v.nombre;
+  s.querySelector("small").textContent = v.unidad;
+  $("graficas").append(s);
+  const t = {
+    v, detalle: s.querySelector(".detalle"), valor: s.querySelector(".valor span"),
+    caja: s.querySelector(".grafica"), svg: s.querySelector("svg"), globo: s.querySelector(".globo"),
+    resumen: [...s.querySelectorAll(".resumen b")], escala: null,
+  };
+  t.caja.addEventListener("pointermove", e => {
+    if (!t.escala) return;
+    const { x0, ancho, desde } = t.escala;
+    const tt = desde + (e.clientX - t.caja.getBoundingClientRect().left - x0) / ancho * rango;
+    const lista = visibles();
+    if (!lista.length) return;
+    cursor = lista.reduce((mejor, m, j) => Math.abs(m.t - tt) < Math.abs(lista[mejor].t - tt) ? j : mejor, 0);
+    dibujarCursor(t);
+  });
+  t.caja.addEventListener("keydown", e => {
+    const paso = { ArrowLeft: -1, ArrowRight: 1 }[e.key], n = visibles().length;
+    if (!paso || !n) return;
+    e.preventDefault();
+    cursor = Math.max(0, Math.min(n - 1, (cursor ?? n) + paso));
+    dibujarCursor(t);
+  });
+  for (const ev of ["pointerleave", "blur"]) t.caja.addEventListener(ev, () => { cursor = null; dibujarCursor(null); });
+  return t;
+});
+
+for (const [texto, segundos] of RANGOS) {
+  const b = document.createElement("button");
+  b.textContent = texto;
+  b.onclick = () => { rango = segundos; cursor = null; dibujar(); };
+  b.dataset.s = segundos;
+  $("rangos").append(b);
+}
+$("ver-tabla").onclick = () => { verTabla = !verTabla; dibujar(); };
+{
+  const tr = $("tabla").querySelector("thead").insertRow();
+  for (const titulo of ["Fecha y hora", ...VARIABLES.map(v => v.nombre + (v.unidad ? ` (${v.unidad})` : ""))]) {
+    const th = document.createElement("th");
+    th.textContent = titulo;
+    tr.append(th);
+  }
+}
+
+/* ===================== Gráficas ===================== */
+let cacheVisibles = null;
+function visibles() {
+  return cacheVisibles ??= mediciones.filter(m => m.t >= ahora - rango);
+}
+
+function ejeY(valores, v) {
+  let min = Infinity, max = -Infinity;
+  for (const x of valores) { if (x < min) min = x; if (x > max) max = x; }
+  if (min > max) { min = Math.max(v.piso, 0); max = min + v.tramo; }
+  const falta = v.tramo - (max - min);
+  if (falta > 0) { min -= falta / 2; max += falta / 2; }
+  if (min < v.piso) { max += v.piso - min; min = v.piso; }
+  const bruto = (max - min) / 3, p10 = 10 ** Math.floor(Math.log10(bruto));
+  const paso = [1, 2, 5, 10].map(k => k * p10).find(p => p >= bruto);
+  const ini = Math.floor(min / paso + 1e-9) * paso, marcas = [];
+  for (let k = 0; ; k++) { marcas.push(ini + k * paso); if (ini + k * paso >= max - 1e-9) break; }
+  return { marcas, paso, min: marcas[0], max: marcas.at(-1) };
+}
+
+function marcasTiempo(desde, hasta) {
+  const paso = { 900: 180, 3600: 600, 21600: 3600, 86400: 14400 }[rango];
+  const huso = new Date(hasta * 1000).getTimezoneOffset() * 60;
+  const r = [];
+  for (let t = Math.ceil((desde - huso) / paso) * paso + huso; t <= hasta; t += paso) r.push(t);
+  return r;
+}
+
+/* Trazo de la serie: se corta donde faltan datos y, si hay más puntos que
+ * píxeles, conserva el mínimo y el máximo de cada columna (no oculta picos). */
+function trazo(lista, id, X, Y) {
+  const hueco = Math.max(3 * periodo, 15);
+  let d = "", corte = true, columna = null;
+  const punto = m => {
+    d += (corte ? "M" : "L") + X(m.t).toFixed(1) + " " + Y(m[id]).toFixed(1);
+    corte = false;
+  };
+  const cerrar = () => {
+    if (!columna) return;
+    const { pri, min, max, ult } = columna;
+    [...new Set([pri, min, max, ult])].sort((a, b) => a.t - b.t).forEach(punto);
+    columna = null;
+  };
+  for (const m of lista) {
+    if (m[id] == null) { cerrar(); corte = true; continue; }
+    const px = Math.round(X(m.t)), falta = columna && m.t - columna.ult.t > hueco;
+    if (columna && columna.px === px && !falta) {
+      if (m[id] < columna.min[id]) columna.min = m;
+      if (m[id] > columna.max[id]) columna.max = m;
+      columna.ult = m;
+    } else { cerrar(); corte ||= falta; columna = { px, pri: m, min: m, max: m, ult: m }; }
+  }
+  cerrar();
+  return d;
+}
+
+function dibujarGrafica(t) {
+  const { v, caja, svg } = t, lista = visibles();
+  const W = caja.clientWidth, H = caja.clientHeight;
+  if (!W) return;
+  const valores = lista.map(m => m[v.id]).filter(x => x != null);
+  const y = ejeY(valores, v), decEje = Math.max(0, -Math.floor(Math.log10(y.paso) + 1e-9));
+  const x0 = 44, x1 = W - 10, y0 = H - 20, y1 = 8, desde = ahora - rango;
+  const X = tt => x0 + (tt - desde) / rango * (x1 - x0);
+  const Y = val => y0 - (val - y.min) / (y.max - y.min) * (y0 - y1);
+  t.escala = { x0, ancho: x1 - x0, desde, X, Y, y0, y1 };
+
+  let s = "";
+  for (const m of y.marcas) {
+    const base = m === y.min;
+    s += `<line x1="${x0}" x2="${x1}" y1="${Y(m)}" y2="${Y(m)}" stroke="var(--${base ? "eje" : "rejilla"})"/>`
+       + `<text x="${x0 - 7}" y="${Y(m) + 4}" text-anchor="end">${num(m, decEje)}</text>`;
+  }
+  for (const tt of marcasTiempo(desde, ahora)) {
+    if (X(tt) < x0 + 14 || X(tt) > x1 - 10) continue;
+    s += `<text x="${X(tt)}" y="${H - 4}" text-anchor="middle">${hora(tt)}</text>`;
+  }
+  s += `<path d="${trazo(lista, v.id, X, Y)}" fill="none" stroke="var(--serie)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const ult = lista.at(-1);
+  if (ult && ult[v.id] != null)
+    s += `<circle cx="${X(ult.t)}" cy="${Y(ult[v.id])}" r="4" fill="var(--serie)" stroke="var(--superficie)" stroke-width="2"/>`;
+  if (!valores.length)
+    s += `<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle">Sin datos en este intervalo</text>`;
+  svg.innerHTML = s + `<g class="cursor"></g>`;
+
+  const suma = valores.reduce((a, b) => a + b, 0), n = valores.length;
+  const [mn, pr, mx] = n ? [valores.reduce((a, b) => Math.min(a, b)), suma / n, valores.reduce((a, b) => Math.max(a, b))] : [];
+  [mn, pr, mx].forEach((x, i) => t.resumen[i].textContent = num(x, v.dec));
+  caja.setAttribute("aria-label", n
+    ? `${v.nombre}: mínimo ${num(mn, v.dec)}, promedio ${num(pr, v.dec)}, máximo ${num(mx, v.dec)} ${v.unidad}. Flechas izquierda y derecha para recorrer las mediciones.`
+    : `${v.nombre}: sin datos en este intervalo`);
+}
+
+/* Línea vertical en todas las gráficas; el globo sólo en la señalada. */
+let conGlobo = null;
+function dibujarCursor(t) {
+  conGlobo = t;
+  const m = cursor == null ? null : visibles()[cursor];
+  for (const q of tarjetas) {
+    const g = q.svg.querySelector(".cursor");
+    q.globo.hidden = !m || q !== t;
+    if (!g || !q.escala) continue;
+    if (!m) { g.innerHTML = ""; continue; }
+    const { X, Y, y0, y1 } = q.escala, x = X(m.t), val = m[q.v.id];
+    g.innerHTML = `<line x1="${x}" x2="${x}" y1="${y1}" y2="${y0}" stroke="var(--texto-2)"/>`
+      + (val == null ? "" : `<circle cx="${x}" cy="${Y(val)}" r="4" fill="var(--serie)" stroke="var(--superficie)" stroke-width="2"/>`);
+    if (q === t) {
+      q.globo.querySelector("b").textContent = val == null ? "Sin dato" : `${num(val, q.v.dec)} ${q.v.unidad}`;
+      q.globo.querySelector("span").textContent = hora(m.t, true);
+      const w = q.globo.offsetWidth;
+      q.globo.style.left = (x + 12 + w > q.caja.clientWidth ? x - 12 - w : x + 12) + "px";
+    }
+  }
+}
+
+function dibujarTabla() {
+  const cuerpo = document.createElement("tbody");
+  for (const m of visibles().slice(-FILAS_TABLA).reverse()) {
+    const tr = cuerpo.insertRow();
+    tr.insertCell().textContent = new Date(m.t * 1000).toLocaleDateString("es-CO") + "  " + hora(m.t, true);
+    for (const v of VARIABLES) tr.insertCell().textContent = num(m[v.id], v.dec);
+  }
+  $("tabla").querySelector("tbody").replaceWith(cuerpo);
+}
+
+function dibujar() {
+  cacheVisibles = null;
+  for (const b of $("rangos").children) b.setAttribute("aria-pressed", +b.dataset.s === rango);
+  $("ver-tabla").setAttribute("aria-pressed", verTabla);
+  $("graficas").hidden = verTabla;
+  $("tabla").hidden = !verTabla;
+  if (verTabla) { dibujarTabla(); return; }
+  const ult = mediciones.at(-1);
+  for (const t of tarjetas) {
+    t.valor.textContent = num(ult?.[t.v.id], t.v.dec);
+    t.detalle.textContent = detalle(t.v.id, ult);
+    dibujarGrafica(t);
+  }
+  if (cursor != null) {
+    cursor = Math.min(cursor, visibles().length - 1);
+    dibujarCursor(cursor < 0 ? null : conGlobo);
+  }
+}
+
+/* ===================== Estado y actualización ===================== */
+const ICONOS = {
+  bien:  `<circle cx="7" cy="7" r="6" fill="var(--bien)"/><path d="M4 7.2l2.1 2.1L10 5.2" fill="none" stroke="#fff" stroke-width="1.6"/>`,
+  aviso: `<path d="M7 1l6.5 12H.5z" fill="var(--aviso)"/><path d="M7 5v4M7 10.4v1.2" stroke="#0b0b0b" stroke-width="1.4"/>`,
+  falla: `<circle cx="7" cy="7" r="6" fill="var(--falla)"/><path d="M4.7 4.7l4.6 4.6M9.3 4.7L4.7 9.3" stroke="#fff" stroke-width="1.6"/>`,
+};
+function mostrarEstado(icono, texto, det) {
+  if ($("estado").textContent !== texto) $("estado").textContent = texto;
+  $("icono").innerHTML = ICONOS[icono];
+  $("estado-detalle").textContent = det;
+  document.body.classList.toggle("viejo", icono !== "bien");
+}
+
+function actualizarEstado(d) {
+  const ult = mediciones.at(-1);
+  const reciente = ult && ahora - ult.t < Math.max(3 * periodo, 15);
+  const ultima = ult ? `Última medición: ${new Date(ult.t * 1000).toLocaleDateString("es-CO")} ${hora(ult.t, true)}` : "Aún no hay mediciones";
+  if (d.conexion === "buscando") mostrarEstado("falla", "DAQ desconectado", `Conecte el cable USB · ${ultima}`);
+  else if (d.conexion === "ocupado") mostrarEstado("falla", `No se puede abrir ${d.puerto}`, "Cierre el Monitor Serie u otro programa que lo use");
+  else if (!reciente) mostrarEstado("aviso", "Esperando mediciones", `Puerto ${d.puerto} · ${ultima}`);
+  else mostrarEstado("bien", "Recibiendo datos", `Equipo ${d.equipo} · ${d.puerto} · ${hora(ult.t, true)}`);
+
+  $("simulado").hidden = !d.simulado;
+  $("aviso").hidden = !d.aviso;
+  $("aviso").textContent = d.aviso || "";
+  $("pie").textContent = `Una medición cada ${periodo} s por USB. `
+    + (d.simulado ? "La simulación no se guarda." : "Cada medición se guarda en la carpeta dashboard/datos (CSV, un archivo por día).")
+    + (d.descartadas ? ` Líneas dañadas descartadas: ${d.descartadas}.` : "");
+}
+
+async function actualizar() {
+  try {
+    const r = await fetch(`/api/datos?desde=${seq}`);
+    const d = await r.json();
+    if (d.sesion !== sesion) {            // primera vez, o el servidor se reinició
+      const pedirTodo = seq !== 0;
+      sesion = d.sesion; seq = 0; mediciones = [];
+      if (pedirTodo) { setTimeout(actualizar, 0); return; }
+    }
+    ahora = d.ahora;
+    periodo = d.periodo;
+    for (const fila of d.mediciones) {
+      const m = { seq: fila[0], t: fila[1], fl: fila.at(-1) };
+      d.campos.forEach((c, i) => m[c] = fila[i + 2]);
+      mediciones.push(m);
+      seq = m.seq;
+    }
+    const viejas = mediciones.findIndex(m => m.t >= ahora - 86400);
+    if (viejas > 0) mediciones.splice(0, viejas);
+    actualizarEstado(d);
+    dibujar();
+  } catch {
+    mostrarEstado("falla", "Dashboard detenido", "Abra de nuevo Abrir_dashboard.bat");
+  }
+  setTimeout(actualizar, 1000);
+}
+new ResizeObserver(dibujar).observe($("graficas"));
+actualizar();
+</script>
+</body>
+</html>

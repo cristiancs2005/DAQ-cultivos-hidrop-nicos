@@ -1,0 +1,23 @@
+# =============================================================================
+# Tabla de particiones del DAQ - flash de 4 MB (ESP32-C3-WROOM-02-N4)
+# =============================================================================
+#  nvs       : pequeña base clave-valor (contador de arranques; más adelante,
+#              credenciales Wi-Fi y del broker MQTT).
+#  otadata   : indica cuál de las dos ranuras de programa arranca.
+#  phy_init  : calibración de radio del Wi-Fi.
+#  ota_0/1   : dos ranuras de programa de 1.3125 MB. Hoy se usa una; la otra
+#              permitirá actualizar el firmware a distancia (OTA) sin perder
+#              la versión que funciona.
+#  datalog   : 1.1875 MB para LittleFS (lib/data_logger): ~20 000 registros,
+#              ~70 días de mediciones cada 5 min sin conexión.
+#  coredump  : volcado de memoria si el programa falla, para diagnosticarlo.
+# Las ranuras de programa deben empezar en múltiplos de 64 KB (0x10000).
+# =============================================================================
+# Nombre,  Tipo, Subtipo,  Offset,   Tamaño
+nvs,       data, nvs,      0x9000,   0x6000
+otadata,   data, ota,      0xF000,   0x2000
+phy_init,  data, phy,      0x11000,  0x1000
+ota_0,     app,  ota_0,    0x20000,  0x150000
+ota_1,     app,  ota_1,    0x170000, 0x150000
+datalog,   data, spiffs,   0x2C0000, 0x130000
+coredump,  data, coredump, 0x3F0000, 0x10000

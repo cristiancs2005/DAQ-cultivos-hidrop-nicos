@@ -1,0 +1,11 @@
+# =============================================================================
+# Dependencias que el gestor de componentes de ESP-IDF descarga en la primera
+# compilación (carpeta managed_components/; versión fijada en dependencies.lock).
+#
+#   joltwallet/littlefs : sistema de archivos LittleFS para la partición
+#                         "datalog" (lo usa lib/data_logger). Es resistente a
+#                         cortes de energía y reparte el desgaste de la flash.
+# =============================================================================
+dependencies:
+  idf: ">=5.3"
+  joltwallet/littlefs: "^1.14"

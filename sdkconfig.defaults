@@ -1,0 +1,27 @@
+# =============================================================================
+# Opciones de ESP-IDF del DAQ que difieren de los valores de fábrica.
+# PlatformIO genera a partir de aquí el archivo sdkconfig.esp32-c3-wroom-02.
+# Para cambiar una opción de forma permanente, editar ESTE archivo y borrar el
+# sdkconfig generado (o usar "pio run -t menuconfig").
+# =============================================================================
+
+# --- Memoria flash y particiones (partitions.csv) ---
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- Planificador ---
+# Tick de FreeRTOS a 1 kHz (1 ms). El bucle principal del DAQ avanza una vez
+# por tick; a 100 Hz (valor de fábrica) sólo lo haría cada 10 ms.
+CONFIG_FREERTOS_HZ=1000
+
+# Pila de la tarea principal (app_main), con margen para el formato de texto.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+
+# --- Consola ---
+# La PCB se conecta por USB-C al USB-Serial-JTAG interno (IO18/IO19).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# --- Diagnóstico ---
+# Si el programa falla, se guarda un volcado en la partición "coredump".
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
